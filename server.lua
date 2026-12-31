@@ -12,7 +12,10 @@ QBCore.Functions.CreateCallback('qb-weed:server:getBuildingPlants', function(_, 
     end)
 end)
 
-RegisterNetEvent('qb-weed:server:placePlant', function(coords, sort, currentHouse)
+RegisterNetEvent('qb-weed:server:placePlant', function(coords, sort, currentHouse, itemSlot)
+    local src = source
+    if not QBWeed.Plants[sort] then return end
+    if not exports['qb-inventory']:RemoveItem(src, 'weed_' .. sort .. '_seed', 1, itemSlot, 'qb-weed:server:placePlant') then return end
     local random = math.random(1, 2)
     local gender = (random == 1) and 'man' or 'woman'
 
@@ -26,26 +29,25 @@ RegisterNetEvent('qb-weed:server:removeDeathPlant', function(building, plantId)
     TriggerClientEvent('qb-weed:client:refreshHousePlants', -1, building)
 end)
 
-RegisterServerEvent('qb-weed:server:removeSeed', function(itemslot, seed)
+RegisterNetEvent('qb-weed:server:harvestPlant', function(house, plantId)
     local src = source
     local Player = exports['qb-core']:GetPlayer(src)
     if not Player then return end
-    exports['qb-inventory']:RemoveItem(src, seed, 1, itemslot, 'qb-weed:server:removeSeed')
-end)
-
-RegisterNetEvent('qb-weed:server:harvestPlant', function(house, amount, plantName, plantId)
-    local src = source
-    local Player = exports['qb-core']:GetPlayer(src)
     local weedBag = Player.GetItemByName('empty_weed_bag')
     local sndAmount = math.random(12, 16)
     if weedBag ~= nil and weedBag.amount >= sndAmount then
         if house ~= nil then
             local result = MySQL.query.await('SELECT * FROM house_plants WHERE plantid = ? AND building = ?', { plantId, house })
-            if result[1] ~= nil then
-                exports['qb-inventory']:AddItem(src, 'weed_' .. plantName .. '_seed', amount, false, false, 'qb-weed:server:harvestPlant')
-                exports['qb-inventory']:AddItem(src, 'weed_' .. plantName, sndAmount, false, false, 'qb-weed:server:harvestPlant')
-                exports['qb-inventory']:RemoveItem(src, 'empty_weed_bag', sndAmount, false, 'qb-weed:server:harvestPlant')
-                MySQL.query('DELETE FROM house_plants WHERE plantid = ? AND building = ?', { plantId, house })
+            local plant = result[1]
+            if plant ~= nil then
+                if plant.health <= 0 or plant.stage < QBWeed.Plants[plant.sort].highestStage then return end
+                local plantCoords = json.decode(plant.coords)
+                if #(GetEntityCoords(GetPlayerPed(src)) - vector3(plantCoords.x, plantCoords.y, plantCoords.z)) > 5.0 then return end
+                if MySQL.update.await('DELETE FROM house_plants WHERE plantid = ? AND building = ?', { plantId, house }) == 0 then return end
+                if not exports['qb-inventory']:RemoveItem(src, 'empty_weed_bag', sndAmount, false, 'qb-weed:server:harvestPlant') then return end
+                local seedAmount = math.random(1, plant.gender == 'man' and 2 or 6)
+                exports['qb-inventory']:AddItem(src, 'weed_' .. plant.sort .. '_seed', seedAmount, false, false, 'qb-weed:server:harvestPlant')
+                exports['qb-inventory']:AddItem(src, 'weed_' .. plant.sort, sndAmount, false, false, 'qb-weed:server:harvestPlant')
                 TriggerClientEvent('QBCore:Notify', src, Lang:t('text.the_plant_has_been_harvested'), 'success', 3500)
                 TriggerClientEvent('qb-weed:client:refreshHousePlants', -1, house)
             else
@@ -59,15 +61,16 @@ RegisterNetEvent('qb-weed:server:harvestPlant', function(house, amount, plantNam
     end
 end)
 
-RegisterNetEvent('qb-weed:server:foodPlant', function(house, amount, plantName, plantId)
+RegisterNetEvent('qb-weed:server:foodPlant', function(house, plantName, plantId)
     local src = source
     local Player = exports['qb-core']:GetPlayer(src)
     if not Player then return end
     local plantStats = MySQL.query.await('SELECT * FROM house_plants WHERE building = ? AND sort = ? AND plantid = ?', { house, plantName, tostring(plantId) })
-    local updatedFood = math.min(100, plantStats[1].food + amount)
+    if not plantStats[1] then return TriggerClientEvent('QBCore:Notify', src, Lang:t('error.this_plant_no_longer_exists'), 'error', 3500) end
+    if not exports['qb-inventory']:RemoveItem(src, 'weed_nutrition', 1, false, 'qb-weed:server:foodPlant') then return end
+    local updatedFood = math.min(100, plantStats[1].food + math.random(40, 60))
     TriggerClientEvent('QBCore:Notify', src, QBWeed.Plants[plantName]['label'] .. ' | Nutrition: ' .. plantStats[1].food .. '% + ' .. updatedFood - plantStats[1].food .. '% (' .. updatedFood .. '%)', 'success', 3500)
     MySQL.update('UPDATE house_plants SET food = ? WHERE building = ? AND plantid = ?', { updatedFood, house, plantId })
-    exports['qb-inventory']:RemoveItem(src, 'weed_nutrition', 1, false, 'qb-weed:server:foodPlant')
     TriggerClientEvent('qb-weed:client:refreshHousePlants', -1, house)
 end)
 
