@@ -138,8 +138,7 @@ local function inHouse()
                     }, {}, {}, function() -- Done
                         ClearPedTasks(ped)
                         if status == 1 then
-                            local amount = math.random(1, (plantData['plantStats']['gender'] == 'M') and 2 or 6)
-                            TriggerServerEvent('qb-weed:server:harvestPlant', currentHouse, amount, plantData['plantSort']['name'], plantData['plantStats']['plantId'])
+                            TriggerServerEvent('qb-weed:server:harvestPlant', currentHouse, plantData['plantStats']['plantId'])
                         else
                             TriggerServerEvent('qb-weed:server:removeDeathPlant', currentHouse, plantData['plantStats']['plantId'])
                         end
@@ -204,8 +203,7 @@ RegisterNetEvent('qb-weed:client:placePlant', function(type, item)
         LocalPlayer.state:set('inv_busy', false, true)
     }, {}, {}, function() -- Done
         ClearPedTasks(ped)
-        TriggerServerEvent('qb-weed:server:placePlant', json.encode(plantData['plantCoords']), type, currentHouse)
-        TriggerServerEvent('qb-weed:server:removeSeed', item.slot, item.name)
+        TriggerServerEvent('qb-weed:server:placePlant', json.encode(plantData['plantCoords']), type, currentHouse, item.slot)
     end, function() -- Cancel
         ClearPedTasks(ped)
         QBCore.Functions.Notify(Lang:t('error.process_canceled'), 'error')
@@ -236,8 +234,7 @@ RegisterNetEvent('qb-weed:client:foodPlant', function()
                 LocalPlayer.state:set('inv_busy', false, true)
             }, {}, {}, function() -- Done
                 ClearPedTasks(ped)
-                local newFood = math.random(40, 60)
-                TriggerServerEvent('qb-weed:server:foodPlant', currentHouse, newFood, plantData['plantSort']['name'], plantData['plantStats']['plantId'])
+                TriggerServerEvent('qb-weed:server:foodPlant', currentHouse, plantData['plantSort']['name'], plantData['plantStats']['plantId'])
             end, function() -- Cancel
                 ClearPedTasks(ped)
                 LocalPlayer.state:set('inv_busy', false, true)
